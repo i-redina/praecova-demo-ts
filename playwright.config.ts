@@ -9,8 +9,7 @@ export default defineConfig({
   retries: 0, // no retries: a flaky test gets fixed, not re-run
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
-    baseURL: settings.uiUrl,
-    testIdAttribute: 'data-test', // the shop marks elements with data-test
+    baseURL: settings.baseUrl,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

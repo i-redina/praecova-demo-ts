@@ -1,21 +1,25 @@
 // UI layer: only the flows a customer would notice first if they broke.
+import type { Product } from '../../fixtures/apiFixtures.ts';
 import { expect, test } from '../../fixtures/pageFixtures.ts';
 
 test.describe('catalog', { tag: '@ui' }, () => {
-  test('search shows only matching products', { tag: '@smoke' }, async ({ catalog }) => {
-    await catalog.search('pliers');
+  test('search shows the products the API returns', { tag: '@smoke' }, async ({ catalog, api }) => {
+    const response = await api.get('/rest/products/search', { params: { q: 'lemon' } });
+    const { data: found } = (await response.json()) as { data: Product[] };
+    await catalog.open();
 
-    await expect(catalog.productNames.first()).toBeVisible();
-    for (const name of await catalog.productNames.allInnerTexts()) {
-      expect(name.toLowerCase()).toContain('pliers');
-    }
+    await catalog.search('lemon');
+
+    await expect(catalog.searchedText).toHaveText('lemon');
+    await expect(catalog.productNames).toHaveText(found.map((p) => p.name));
   });
 
-  test('sort by price low to high', async ({ catalog }) => {
-    await catalog.sortBy('price,asc');
+  test('search with no match shows a message', async ({ catalog }) => {
+    await catalog.open();
 
-    await expect(catalog.productPrices.first()).toBeVisible();
-    const prices = await catalog.prices();
-    expect(prices).toEqual(prices.toSorted((a, b) => a - b));
+    await catalog.search('no-such-juice-xyz');
+
+    await expect(catalog.noResults).toBeVisible();
+    await expect(catalog.products).toHaveCount(0);
   });
 });

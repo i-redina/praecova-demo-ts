@@ -2,65 +2,61 @@
 import { expect } from '@playwright/test';
 import { test, type Product } from '../../fixtures/apiFixtures.ts';
 
-const PRODUCT_FIELDS = ['id', 'name', 'price', 'in_stock', 'is_rental', 'category', 'brand'];
+const PRODUCT_FIELDS = ['id', 'name', 'description', 'price', 'image'];
 
-type Page<T> = { current_page: number; per_page: number; total: number; data: T[] };
+const names = (products: Product[]) => products.map((p) => p.name).sort();
 
 test.describe('products API', { tag: '@api' }, () => {
-  test('product list is paginated', { tag: '@smoke' }, async ({ api }) => {
-    const response = await api.get('/products', { params: { page: 1 } });
+  test('catalogue has products with unique ids', { tag: '@smoke' }, ({ products }) => {
+    const ids = products.map((p) => p.id);
 
-    expect(response.status()).toBe(200);
-    const body = (await response.json()) as Page<Product>;
-    expect(body.current_page).toBe(1);
-    expect(body.data.length).toBeGreaterThan(0);
-    expect(body.data.length).toBeLessThanOrEqual(body.per_page);
-    expect(body.total).toBeGreaterThanOrEqual(body.data.length);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  test('every product has the fields the shop needs', async ({ api }) => {
-    const response = await api.get('/products', { params: { page: 1 } });
-    const { data } = (await response.json()) as Page<Record<string, unknown>>;
-
-    for (const product of data) {
+  test('every product has the fields the shop needs', ({ products }) => {
+    for (const product of products) {
       const missing = PRODUCT_FIELDS.filter((field) => !(field in product));
-      expect(missing, `${String(product.name)}: missing fields`).toEqual([]);
-      expect(product.price, `${String(product.name)}: price`).toBeGreaterThan(0);
+      expect(missing, `${product.name}: missing fields`).toEqual([]);
+      expect(product.price, `${product.name}: price`).toBeGreaterThan(0);
     }
   });
 
-  for (const term of ['pliers', 'hammer', 'saw']) {
-    test(`search returns only matching products [${term}]`, async ({ api }) => {
-      const response = await api.get('/products/search', { params: { q: term } });
-      const body = (await response.json()) as Page<Product>;
+  for (const term of ['apple', 'lemon', 'sticker']) {
+    test(`search returns exactly the matching products [${term}]`, async ({ api, products }) => {
+      const response = await api.get('/rest/products/search', { params: { q: term } });
+      const { data: found } = (await response.json()) as { data: Product[] };
 
-      expect(body.total).toBeGreaterThan(0);
-      for (const { name } of body.data) {
-        expect(name.toLowerCase()).toContain(term);
-      }
+      // The shop searches in the name and in the description.
+      const expected = products.filter((p) =>
+        `${p.name} ${p.description}`.toLowerCase().includes(term),
+      );
+      expect(expected.length, `products matching "${term}"`).toBeGreaterThan(0);
+      expect(names(found)).toEqual(names(expected));
     });
   }
 
   test('search with no match returns empty list', async ({ api }) => {
-    const response = await api.get('/products/search', { params: { q: 'no-such-tool-xyz' } });
+    const response = await api.get('/rest/products/search', { params: { q: 'no-such-juice-xyz' } });
 
     expect(response.status()).toBe(200);
-    const body = (await response.json()) as Page<Product>;
-    expect(body.total).toBe(0);
-    expect(body.data).toEqual([]);
-  });
-
-  test('sort by price ascending', async ({ api }) => {
-    const response = await api.get('/products', { params: { sort: 'price,asc', page: 1 } });
-    const { data } = (await response.json()) as Page<Product>;
-
-    const prices = data.map((p) => p.price);
-    expect(prices).toEqual(prices.toSorted((a, b) => a - b));
+    expect(((await response.json()) as { data: Product[] }).data).toEqual([]);
   });
 
   test('unknown product returns 404', async ({ api }) => {
-    const response = await api.get('/products/does-not-exist');
+    const response = await api.get('/api/Products/999999');
 
     expect(response.status()).toBe(404);
+  });
+
+  test('basket is closed without login', async ({ api, customer }) => {
+    const path = `/rest/basket/${customer.bid}`;
+
+    const stranger = await api.get(path);
+    expect(stranger.status()).toBe(401);
+
+    const owner = await api.get(path, { headers: { Authorization: `Bearer ${customer.token}` } });
+    expect(owner.status()).toBe(200);
+    expect(((await owner.json()) as { data: { Products: unknown[] } }).data.Products).toEqual([]);
   });
 });

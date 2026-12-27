@@ -21,12 +21,17 @@ permissions:
 
 env:
   CI: true
+  BASE_URL: http://localhost:3000
 
 jobs:
   api:
     name: Lint and API checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      shop: # each job gets its own clean shop, no shared test site
+        image: bkimminich/juice-shop:v20.5.0
+        ports: ['3000:3000']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,6 +41,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Wait for the shop
+        run: curl -sSf --retry 60 --retry-delay 1 --retry-all-errors "$BASE_URL/rest/admin/application-version"
       - name: API checks (no browser needed)
         env:
           GREP: ${{ inputs.grep }}
@@ -46,6 +53,10 @@ jobs:
     needs: api # no browser time is spent if the API is already broken
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      shop: # each job gets its own clean shop, no shared test site
+        image: bkimminich/juice-shop:v20.5.0
+        ports: ['3000:3000']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -70,6 +81,8 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
+      - name: Wait for the shop
+        run: curl -sSf --retry 60 --retry-delay 1 --retry-all-errors "$BASE_URL/rest/admin/application-version"
       - name: UI checks
         env:
           GREP: ${{ inputs.grep }}

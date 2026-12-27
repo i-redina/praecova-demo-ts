@@ -1,5 +1,5 @@
 // Environment settings. Override with environment variables in CI or locally.
 export const settings = {
-  uiUrl: process.env.UI_URL ?? 'https://practicesoftwaretesting.com',
-  apiUrl: process.env.API_URL ?? 'https://api.practicesoftwaretesting.com',
+  // Juice Shop serves the UI and the REST API from the same address.
+  baseUrl: process.env.BASE_URL ?? 'http://localhost:3000',
 };
